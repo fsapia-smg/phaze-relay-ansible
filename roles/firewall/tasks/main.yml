@@ -1,0 +1,60 @@
+---
+# Order matters: allow rules go in BEFORE ufw is enabled so the SSH
+# session running this play is never cut off.
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: LAN - allow SSH from management networks
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ lan_interface }}"
+    proto: tcp
+    to_port: "22"
+    from_ip: "{{ item }}"
+    comment: "SSH (LAN mgmt)"
+  loop: "{{ ssh_allowed_cidrs }}"
+
+- name: LAN - allow SNMP from monitoring hosts
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ lan_interface }}"
+    proto: udp
+    to_port: "161"
+    from_ip: "{{ item }}"
+    comment: "SNMP (LAN monitoring)"
+  loop: "{{ snmp_allowed_hosts }}"
+
+- name: DMZ - allow Phaze relay UDP port
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ dmz_interface }}"
+    proto: udp
+    to_port: "{{ phaze_relay_udp_port | string }}"
+    from_ip: "{{ item }}"
+    comment: "Phaze relay"
+  loop: "{{ phaze_relay_allowed_sources }}"
+
+- name: Default policies (deny in, allow out, deny routed)
+  community.general.ufw:
+    default: "{{ item.policy }}"
+    direction: "{{ item.direction }}"
+  loop:
+    - { direction: incoming, policy: deny }
+    - { direction: outgoing, policy: allow }
+    - { direction: routed, policy: deny }
+
+- name: Set logging level
+  community.general.ufw:
+    logging: "{{ firewall_logging }}"
+
+- name: Enable ufw
+  community.general.ufw:
+    state: enabled

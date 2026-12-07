@@ -1,0 +1,3 @@
+# Never commit an unencrypted vault. vault.yml is fine once encrypted.
+*.vault-pass
+.vault-pass

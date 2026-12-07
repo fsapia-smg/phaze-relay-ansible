@@ -1,0 +1,74 @@
+---
+- name: Build list of interfaces that get a policy-routing table
+  ansible.builtin.set_fact:
+    policy_routing_reg_targets: >-
+      {{
+        [ {'interface': dmz_interface, 'ip': dmz_ip, 'network': dmz_network, 'prefix': dmz_prefix,
+           'gateway': dmz_gateway, 'table': policy_routing_dmz_table} ]
+        + ( [ {'interface': lan_interface, 'ip': lan_ip, 'network': lan_network, 'prefix': lan_prefix,
+               'gateway': lan_gateway, 'table': policy_routing_lan_table} ]
+            if (lan_gateway | default('') | length > 0) else [] )
+      }}
+  when: policy_routing_enabled | bool
+
+- name: Configure policy routing
+  when: policy_routing_enabled | bool
+  block:
+    - name: Check netplan renders these interfaces with systemd-networkd
+      ansible.builtin.stat:
+        path: "/run/systemd/network/10-netplan-{{ item.interface }}.network"
+      loop: "{{ policy_routing_reg_targets }}"
+      loop_control:
+        label: "{{ item.interface }}"
+      register: policy_routing_reg_netplan_files
+
+    - name: Fail if networkd file is missing
+      ansible.builtin.assert:
+        that: item.stat.exists
+        fail_msg: >-
+          /run/systemd/network/10-netplan-{{ item.item.interface }}.network not found.
+          Policy routing expects netplan with the networkd renderer (Ubuntu Server default).
+          Set policy_routing_enabled=false to skip.
+        quiet: true
+      loop: "{{ policy_routing_reg_netplan_files.results }}"
+      loop_control:
+        label: "{{ item.item.interface }}"
+
+    - name: Create networkd drop-in directories
+      ansible.builtin.file:
+        path: "/etc/systemd/network/10-netplan-{{ item.interface }}.network.d"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop: "{{ policy_routing_reg_targets }}"
+      loop_control:
+        label: "{{ item.interface }}"
+
+    - name: Install policy-routing drop-ins
+      ansible.builtin.template:
+        src: policy-routing.conf.j2
+        dest: "/etc/systemd/network/10-netplan-{{ item.interface }}.network.d/50-phaze-policy-routing.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        pr_interface: "{{ item.interface }}"
+        pr_ip: "{{ item.ip }}"
+        pr_network: "{{ item.network }}"
+        pr_prefix: "{{ item.prefix }}"
+        pr_gateway: "{{ item.gateway }}"
+        pr_table: "{{ item.table }}"
+      loop: "{{ policy_routing_reg_targets }}"
+      loop_control:
+        label: "{{ item.interface }}"
+      register: policy_routing_reg_dropins
+      notify: Reconfigure policy-routed interfaces
+
+- name: Allow packets from LAN sources arriving on the DMZ NIC (loose rp_filter)
+  ansible.posix.sysctl:
+    name: "net.ipv4.conf.{{ dmz_interface | replace('.', '/') }}.rp_filter"
+    value: "2"
+    sysctl_file: /etc/sysctl.d/90-phaze-relay-network.conf
+    sysctl_set: true
+    state: present

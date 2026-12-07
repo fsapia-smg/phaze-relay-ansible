@@ -1,0 +1,23 @@
+---
+- name: Install snmpd
+  ansible.builtin.apt:
+    name: snmpd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure snmpd
+  ansible.builtin.template:
+    src: snmpd.conf.j2
+    dest: /etc/snmp/snmpd.conf
+    owner: root
+    group: Debian-snmp
+    mode: "0640"
+  diff: false   # file contains the community string
+  notify: Restart snmpd
+
+- name: Enable and start snmpd
+  ansible.builtin.systemd_service:
+    name: snmpd
+    enabled: true
+    state: started

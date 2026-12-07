@@ -1,0 +1,6 @@
+---
+# Copy to vault.yml, fill in, then encrypt:
+#   cp group_vars/phaze_relay/vault.yml.example group_vars/phaze_relay/vault.yml
+#   ansible-vault encrypt group_vars/phaze_relay/vault.yml
+vault_phaze_relay_key: "phz_rk_REPLACE_ME"
+vault_snmp_community: "REPLACE_ME"

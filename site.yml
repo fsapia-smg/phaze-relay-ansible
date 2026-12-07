@@ -1,0 +1,55 @@
+---
+- name: Deploy Phaze relay (Ubuntu, LAN + DMZ)
+  hosts: phaze_relay
+  become: true
+
+  pre_tasks:
+    - name: Check the host is Ubuntu
+      ansible.builtin.assert:
+        that: ansible_facts['distribution'] == 'Ubuntu'
+        fail_msg: "This playbook targets Ubuntu; found {{ ansible_facts['distribution'] }}."
+        quiet: true
+
+    - name: Look up interface facts
+      ansible.builtin.set_fact:
+        # Ansible stores interface facts with '-', '.' and ':' turned into '_'.
+        _lan_if: "{{ ansible_facts[lan_interface | regex_replace('[-.:]', '_')] | default({}) }}"
+        _dmz_if: "{{ ansible_facts[dmz_interface | regex_replace('[-.:]', '_')] | default({}) }}"
+
+    - name: Check both interfaces exist and have an IPv4 address
+      ansible.builtin.assert:
+        that:
+          - _lan_if.ipv4.address is defined
+          - _dmz_if.ipv4.address is defined
+          - lan_interface != dmz_interface
+        fail_msg: >-
+          lan_interface ({{ lan_interface }}) and dmz_interface ({{ dmz_interface }})
+          must be two different interfaces that both have an IPv4 address.
+        quiet: true
+
+    - name: Check access lists are not empty (avoids locking ourselves out)
+      ansible.builtin.assert:
+        that:
+          - ssh_allowed_cidrs | length > 0
+          - snmp_allowed_hosts | length > 0
+        fail_msg: "ssh_allowed_cidrs and snmp_allowed_hosts must each list at least one entry."
+        quiet: true
+
+    - name: Derive interface addresses from facts
+      ansible.builtin.set_fact:
+        lan_ip: "{{ _lan_if.ipv4.address }}"
+        lan_network: "{{ _lan_if.ipv4.network }}"
+        lan_prefix: "{{ _lan_if.ipv4.prefix }}"
+        dmz_ip: "{{ _dmz_if.ipv4.address }}"
+        dmz_network: "{{ _dmz_if.ipv4.network }}"
+        dmz_prefix: "{{ _dmz_if.ipv4.prefix }}"
+
+  roles:
+    - role: policy_routing
+      tags: [routing]
+    - role: firewall
+      tags: [firewall]
+    - role: snmp
+      tags: [snmp]
+    - role: phaze_relay
+      tags: [relay]

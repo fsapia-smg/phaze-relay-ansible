@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# SNMPv2c read-only agent, listening on the LAN interface only.
+
+agentAddress udp:{{ lan_ip }}:{{ snmp_listen_port }}
+
+sysLocation    {{ snmp_location }}
+sysContact     {{ snmp_contact }}
+sysName        {{ inventory_hostname }}
+sysServices    72
+
+# Read-only community, one line per allowed monitoring host (full MIB view).
+{% for host in snmp_allowed_hosts %}
+rocommunity {{ snmp_community }} {{ host }}
+{% endfor %}
+
+# Disk usage reporting (HOST-RESOURCES / UCD-SNMP dskTable).
+includeAllDisks 10%
+
+# Keep the agent's own logging quiet.
+dontLogTCPWrappersConnects yes

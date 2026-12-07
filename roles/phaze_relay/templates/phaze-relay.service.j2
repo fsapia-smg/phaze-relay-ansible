@@ -1,0 +1,75 @@
+{# Managed by Ansible (role: phaze_relay). Kept identical to the vendor
+   template apart from ExecStart, so /usr/local/bin/phaze-relay-update does
+   not flag a "template changed" .new file on every update. #}
+# Phaze Relay systemd service unit.
+#
+# Use install.sh to automatically set up the service using this unit file as a template,
+# or use it as a reference for your own manual setup.
+
+[Unit]
+# Human-readable name and link, shown by `systemctl status` and friends.
+Description=Phaze Relay
+Documentation=https://phaze.app
+# Wait until the network has a routable address before starting — the relay
+# needs outbound TCP 443 to the signaling host.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# ExecStart is the main process; no fork/double-fork. systemd considers
+# the unit started as soon as the binary execs.
+Type=simple
+
+# Drop root and run as a dedicated unprivileged user.
+User=phaze-relay
+Group=phaze-relay
+
+# install.sh will replace REPLACE_WITH_YOUR_RELAY_KEY with the provided key
+# This is needed to authenticate the relay so it can connect to the Phaze backend.
+ExecStart={{ phaze_relay_bin }} --key {{ phaze_relay_key }} --udp-port {{ phaze_relay_udp_port }}{% if phaze_relay_ws_host != 'relay.phaze.app' %} --ws-host {{ phaze_relay_ws_host }}{% endif %}{% if phaze_relay_log_level != 'info' %} --log-level {{ phaze_relay_log_level }}{% endif %}
+
+
+# Always respawn — the relay should stay up even if the process exits or
+# loses its websocket connection in a way it can't recover from.
+Restart=always
+RestartSec=5s
+
+# Stream stdout/stderr to the journal. View with:
+#   journalctl -u phaze-relay -f
+StandardOutput=journal
+StandardError=journal
+
+# --- Hardening ---------------------------------------------------------
+# None of these directives are needed for the relay to function; they
+# reduce blast radius if the binary is ever compromised. Each restricts
+# a different kernel surface.
+
+# Block privilege gain via setuid/setgid binaries inside this service.
+NoNewPrivileges=true
+# Make /usr, /boot, /efi read-only and mask /home, /root, /run/user.
+ProtectSystem=strict
+ProtectHome=true
+# Give the service its own /tmp and /var/tmp namespace.
+PrivateTmp=true
+# Hide block/character devices (/dev/sd*, /dev/nvme*, etc.); only the
+# basic devices like /dev/null, /dev/zero, /dev/random are visible.
+PrivateDevices=true
+# Make /proc/sys, /sys, and other kernel tunable interfaces read-only.
+ProtectKernelTunables=true
+# Disallow loading or unloading kernel modules.
+ProtectKernelModules=true
+# Make /sys/fs/cgroup read-only.
+ProtectControlGroups=true
+# Forbid creation of files with the setuid or setgid bit set.
+RestrictSUIDSGID=true
+# Forbid personality(2) changes (no quietly switching exec personality).
+LockPersonality=true
+# Forbid SCHED_FIFO / SCHED_RR — the relay doesn't need realtime priority.
+RestrictRealtime=true
+# Forbid creation of new user, network, mount, etc. namespaces.
+RestrictNamespaces=true
+
+[Install]
+# Pulled in when the system reaches its normal multi-user runlevel
+# (i.e. on every normal boot, once `systemctl enable` has been run).
+WantedBy=multi-user.target

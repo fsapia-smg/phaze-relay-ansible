@@ -1,0 +1,9 @@
+---
+- name: Reconfigure policy-routed interfaces
+  ansible.builtin.shell: |
+    set -e
+    networkctl reload
+    {% for r in policy_routing_reg_dropins.results if r is changed %}
+    networkctl reconfigure {{ r.item.interface }}
+    {% endfor %}
+  changed_when: true

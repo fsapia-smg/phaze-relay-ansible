@@ -1,0 +1,8 @@
+---
+# Source-based routing so traffic leaves by the NIC it arrived on.
+#   - from the DMZ IP -> table 100 (default via dmz_gateway)
+#   - from the LAN IP -> table 101 (default via lan_gateway), only if lan_gateway is set
+policy_routing_enabled: true
+policy_routing_dmz_table: 100
+policy_routing_lan_table: 101
+policy_routing_rule_priority: 1000

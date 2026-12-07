@@ -1,0 +1,46 @@
+---
+# ---------------------------------------------------------------------------
+# Network layout: two NICs
+#   LAN NIC  -> management only: SSH (22/tcp) + SNMP (161/udp)
+#   DMZ NIC  -> Phaze relay traffic (UDP 41000) + outbound TCP 443
+# Interfaces must already be configured (netplan); this playbook does not
+# change addressing. The default gateway is expected on the DMZ NIC.
+# ---------------------------------------------------------------------------
+lan_interface: ens18
+dmz_interface: ens19
+
+# Gateway on the DMZ subnet (used for the DMZ policy-routing table).
+dmz_gateway: 172.16.50.1
+
+# Optional: gateway on the LAN subnet. Set this if SSH/SNMP comes from LAN
+# subnets that are NOT directly attached to the LAN NIC (otherwise replies
+# would leave via the DMZ default route). Leave empty if all management
+# hosts are on the LAN NIC's own subnet.
+lan_gateway: ""
+
+# Who may SSH in (LAN NIC only).
+ssh_allowed_cidrs:
+  - 10.10.0.0/24
+
+# Who may poll SNMP (LAN NIC only), e.g. the PRTG probe(s).
+snmp_allowed_hosts:
+  - 10.10.0.20
+
+# ---------------------------------------------------------------------------
+# SNMP (v2c, read-only)
+# ---------------------------------------------------------------------------
+snmp_community: "{{ vault_snmp_community }}"
+snmp_location: "DMZ rack"
+snmp_contact: "it-infrastructure@example.com"
+
+# ---------------------------------------------------------------------------
+# Phaze relay
+# ---------------------------------------------------------------------------
+phaze_relay_key: "{{ vault_phaze_relay_key }}"
+phaze_relay_udp_port: 41000
+# Sources allowed to reach the relay port on the DMZ NIC. "any" = internet
+# clients/hosts plus LAN workstations routed via the DMZ.
+phaze_relay_allowed_sources:
+  - any
+# Set true (or pass -e phaze_relay_update=true) to pull the latest release.
+phaze_relay_update: false

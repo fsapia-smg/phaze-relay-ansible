@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# Drop-in for netplan's generated networkd file: replies sourced from
+# {{ pr_ip }} always leave via {{ pr_interface }}.
+
+[RoutingPolicyRule]
+From={{ pr_ip }}/32
+Table={{ pr_table }}
+Priority={{ policy_routing_rule_priority }}
+
+[Route]
+Destination={{ pr_network }}/{{ pr_prefix }}
+Scope=link
+PreferredSource={{ pr_ip }}
+Table={{ pr_table }}
+
+[Route]
+Gateway={{ pr_gateway }}
+Table={{ pr_table }}

@@ -1,0 +1,20 @@
+---
+phaze_relay_cdn: https://public.phaze.app/relay/latest
+phaze_relay_key: ""
+phaze_relay_udp_port: 41000
+phaze_relay_ws_host: relay.phaze.app
+phaze_relay_log_level: info
+
+# false: install only if the binary is missing (no surprise upgrades).
+# true:  upgrade to whatever the CDN currently publishes as latest.
+phaze_relay_update: false
+
+# The relay asks for 8 MiB UDP socket buffers (readme Appendix A, Step 5).
+phaze_relay_socket_buffer_bytes: 8388608
+
+phaze_relay_user: phaze-relay
+phaze_relay_bin: /usr/local/bin/phaze-relay
+phaze_relay_unit: /etc/systemd/system/phaze-relay.service
+phaze_relay_arch_map:
+  x86_64: amd64
+  aarch64: arm64
