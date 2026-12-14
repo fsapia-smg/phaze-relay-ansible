@@ -4,3 +4,4 @@
     name: phaze-relay
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and phaze_relay_reg_unit is changed)

@@ -5,6 +5,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: snmp_reg_pkg
 
 - name: Configure snmpd
   ansible.builtin.template:
@@ -21,3 +22,5 @@
     name: snmpd
     enabled: true
     state: started
+  # In check mode a fresh install is only simulated, so the unit doesn't exist yet.
+  when: not (ansible_check_mode and snmp_reg_pkg is changed)

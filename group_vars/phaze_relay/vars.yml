@@ -6,32 +6,33 @@
 # Interfaces must already be configured (netplan); this playbook does not
 # change addressing. The default gateway is expected on the DMZ NIC.
 # ---------------------------------------------------------------------------
-lan_interface: ens18
-dmz_interface: ens19
+lan_interface: ens34
+dmz_interface: ens37
 
 # Gateway on the DMZ subnet (used for the DMZ policy-routing table).
-dmz_gateway: 172.16.50.1
+dmz_gateway: 172.16.41.1
 
 # Optional: gateway on the LAN subnet. Set this if SSH/SNMP comes from LAN
 # subnets that are NOT directly attached to the LAN NIC (otherwise replies
 # would leave via the DMZ default route). Leave empty if all management
 # hosts are on the LAN NIC's own subnet.
-lan_gateway: ""
+lan_gateway: "192.168.222.5"
 
-# Who may SSH in (LAN NIC only).
+# Who may SSH in (LAN NIC only). Any LAN network; the rule is bound to the
+# LAN NIC so this does not expose SSH on the DMZ side.
 ssh_allowed_cidrs:
-  - 10.10.0.0/24
+  - 192.168.0.0/16
 
 # Who may poll SNMP (LAN NIC only), e.g. the PRTG probe(s).
 snmp_allowed_hosts:
-  - 10.10.0.20
+  - 192.168.222.98
 
 # ---------------------------------------------------------------------------
 # SNMP (v2c, read-only)
 # ---------------------------------------------------------------------------
 snmp_community: "{{ vault_snmp_community }}"
-snmp_location: "DMZ rack"
-snmp_contact: "it-infrastructure@example.com"
+snmp_location: "vmpulse"
+snmp_contact: "infra@supermassivegames.com"
 
 # ---------------------------------------------------------------------------
 # Phaze relay

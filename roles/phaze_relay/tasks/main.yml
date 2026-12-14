@@ -9,8 +9,17 @@
       - phaze_relay_key is string
       - phaze_relay_key is match('^phz_rk_[A-Za-z0-9_-]+$')
       - "'REPLACE' not in phaze_relay_key"
-    fail_msg: "phaze_relay_key must be a real relay key (phz_rk_...) - set vault_phaze_relay_key in the vault."
+    fail_msg: >-
+      phaze_relay_key must be a relay key starting with phz_rk_ (Phaze admin panel: Relays > New Key),
+      set as vault_phaze_relay_key in the vault. Got {{ _key_desc }}.
     quiet: true
+  vars:
+    # Only the type prefix (e.g. phz_mk_) is ever shown, never the secret part.
+    _key_desc: >-
+      {{ 'an empty or non-string value' if (phaze_relay_key is not string or phaze_relay_key | length == 0)
+         else 'the example placeholder' if 'REPLACE' in phaze_relay_key
+         else 'a key starting with ' ~ phaze_relay_key | regex_search('^phz_[a-z]+_') if phaze_relay_key is match('^phz_[a-z]+_')
+         else 'a value that does not start with phz_' }}
   no_log: true
 
 - name: Validate architecture
@@ -52,11 +61,23 @@
   register: phaze_relay_reg_latest
   when: not phaze_relay_reg_bin.stat.exists or (phaze_relay_update | bool)
 
+- name: Decide whether the relay binary needs installing
+  ansible.builtin.set_fact:
+    phaze_relay_needs_install: >-
+      {{ phaze_relay_reg_latest is not skipped and
+         (not phaze_relay_reg_bin.stat.exists or
+          (phaze_relay_reg_installed_version.stdout | default('') | trim) != phaze_relay_reg_latest.json.name) }}
+
+- name: Report pending relay install (check mode cannot download or unpack)
+  ansible.builtin.debug:
+    msg: "Would install phaze-relay {{ phaze_relay_reg_latest.json.name }}"
+  changed_when: true
+  when: ansible_check_mode and phaze_relay_needs_install
+
 - name: Download and install relay binary
   when:
-    - phaze_relay_reg_latest is not skipped
-    - not phaze_relay_reg_bin.stat.exists or
-      (phaze_relay_reg_installed_version.stdout | default('') | trim) != phaze_relay_reg_latest.json.name
+    - phaze_relay_needs_install
+    - not ansible_check_mode
   vars:
     _zip: "phaze-relay-linux-{{ phaze_relay_arch_map[ansible_facts['architecture']] }}.zip"
   block:
@@ -137,6 +158,7 @@
     group: root
     mode: "0600"
   diff: false
+  register: phaze_relay_reg_unit
   notify: Restart phaze-relay
 
 - name: Enable and start phaze-relay
@@ -145,6 +167,8 @@
     enabled: true
     state: started
     daemon_reload: true
+  # In check mode a new unit is only simulated, so systemd doesn't know it yet.
+  when: not (ansible_check_mode and phaze_relay_reg_unit is changed)
 
 - name: Apply pending restarts now
   ansible.builtin.meta: flush_handlers
@@ -156,9 +180,12 @@
   retries: 6
   delay: 2
   changed_when: false
+  check_mode: false   # read-only; without this it never runs in check mode and the until fails
+  when: not (ansible_check_mode and phaze_relay_reg_unit is changed)
 
 - name: Verify the service is active
   ansible.builtin.systemd_service:
     name: phaze-relay
   register: phaze_relay_reg_state
   failed_when: phaze_relay_reg_state.status.ActiveState != 'active'
+  when: not (ansible_check_mode and phaze_relay_reg_unit is changed)
